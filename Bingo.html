@@ -1,0 +1,2491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bingo — Time Pass</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%234f46e5'/%3E%3Cstop offset='100%25' stop-color='%237c3aed'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' rx='24' fill='url(%23g)'/%3E%3Ctext x='50' y='68' font-size='58' text-anchor='middle'%3E%F0%9F%A4%9F%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #f6f7fb;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .matrix-fit-wrap {
+      display: block;
+      width: 100%;
+    }
+
+    .matrix-grid {
+      display: grid;
+      gap: 5px;
+      width: min(100%, 460px, calc(100dvh - 330px));
+      max-width: 100%;
+      margin: 0 auto;
+    }
+    .matrix-grid.size-7 { gap: 4px; }
+    .matrix-grid.size-8 { gap: 3px; }
+    .matrix-grid.size-9 { gap: 2.5px; }
+    .matrix-grid.size-10 { gap: 2px; }
+
+    .matrix-cell {
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+      font-weight: 800;
+      line-height: 1;
+      user-select: none;
+      position: relative;
+      touch-action: manipulation;
+      transition: transform 0.14s ease, background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .matrix-grid.size-7 .matrix-cell,
+    .matrix-grid.size-8 .matrix-cell {
+      border-radius: 7px;
+    }
+    .matrix-grid.size-9 .matrix-cell,
+    .matrix-grid.size-10 .matrix-cell {
+      border-radius: 5px;
+    }
+
+    .matrix-cell:active:not(:disabled) {
+      transform: scale(0.93);
+    }
+
+    .cell-crossed {
+      background: #4f46e5;
+      color: #ffffff;
+      border-color: #4338ca;
+      box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.12);
+    }
+    .cell-crossed::after {
+      content: '';
+      position: absolute;
+      width: 72%;
+      height: 2.5px;
+      background: rgba(255, 255, 255, 0.72);
+      transform: rotate(-35deg);
+      border-radius: 999px;
+      pointer-events: none;
+    }
+
+    .cell-line-complete {
+      background: #10b981;
+      color: #ffffff;
+      border-color: #059669;
+      box-shadow: 0 2px 8px rgba(16, 185, 129, 0.35);
+    }
+    .cell-line-complete::after {
+      background: rgba(255, 255, 255, 0.85);
+    }
+
+    .cell-last-called {
+      ring: 3px solid #f59e0b;
+      box-shadow: 0 0 0 3px #fbbf24, 0 4px 10px rgba(245, 158, 11, 0.35);
+      z-index: 2;
+    }
+
+    .letter-tile {
+      position: relative;
+      transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .letter-tile.struck {
+      background: #10b981;
+      color: #ffffff;
+      border-color: #059669;
+      transform: scale(1.06);
+    }
+    .letter-tile.struck::after {
+      content: '';
+      position: absolute;
+      inset: 50% 14% auto 14%;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.92);
+      transform: translateY(-50%) rotate(-18deg);
+      border-radius: 999px;
+    }
+
+    .letter-tile-bot.struck {
+      background: #f43f5e;
+      color: #ffffff;
+      border-color: #e11d48;
+    }
+    .letter-tile-bot.struck::after {
+      content: '';
+      position: absolute;
+      inset: 50% 14% auto 14%;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.9);
+      transform: translateY(-50%) rotate(-18deg);
+      border-radius: 999px;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.86); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.22s ease-out forwards;
+    }
+
+    @keyframes splashProgress {
+      0% { width: 10%; }
+      60% { width: 78%; }
+      100% { width: 100%; }
+    }
+    .splash-bar {
+      animation: splashProgress 1.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Hide scrollbar cleanly on history strip */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ==================== APP LOADING SPLASH PAGE ==================== -->
+  <div id="loadingSplash" class="fixed inset-0 z-[100] bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 flex flex-col items-center justify-center p-6 text-white transition-opacity duration-500">
+    <div class="flex flex-col items-center text-center space-y-5 max-w-xs w-full animate-pop">
+      <div class="w-20 h-20 rounded-3xl bg-white text-indigo-600 flex items-center justify-center text-5xl shadow-2xl shadow-indigo-950/30 animate-bounce">
+        🤟
+      </div>
+      <div class="space-y-1">
+        <h1 class="text-2xl sm:text-3xl font-black tracking-tight">Bingo</h1>
+        <p class="text-sm font-semibold text-indigo-100 tracking-wide uppercase">Time Pass</p>
+      </div>
+      <div class="w-full space-y-2 pt-2">
+        <div class="w-full h-2 rounded-full bg-white/20 overflow-hidden">
+          <div class="h-full rounded-full bg-white splash-bar"></div>
+        </div>
+        <p class="text-xs font-medium text-indigo-100/90">Loading matrices...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200/80">
+    <div class="max-w-4xl mx-auto px-3 sm:px-4 h-14 grid grid-cols-3 items-center gap-2">
+
+      <!-- Left: Clickable Username Profile Pill -->
+      <div class="flex items-center justify-start">
+        <button id="btnProfile" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 text-indigo-800 text-xs font-bold transition-colors max-w-[140px] sm:max-w-[180px]" title="View Profile">
+          <i data-lucide="user" class="w-3.5 h-3.5 text-indigo-600 shrink-0"></i>
+          <span id="userBadgeText" class="truncate">Guest</span>
+        </button>
+      </div>
+
+      <!-- Center: Bingo • Time Pass Logo -->
+      <div class="flex items-center justify-center">
+        <button id="btnLogoHome" type="button" class="flex items-center gap-2 text-left group focus:outline-none">
+          <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center text-lg sm:text-xl shadow-sm group-hover:scale-105 transition-transform">
+            🤟
+          </div>
+          <div class="leading-tight">
+            <div class="font-extrabold text-slate-900 text-sm sm:text-base tracking-tight">Bingo</div>
+            <div class="text-[10px] sm:text-[11px] font-medium text-slate-500">Time Pass</div>
+          </div>
+        </button>
+      </div>
+
+      <!-- Right: Points + Settings -->
+      <div class="flex items-center justify-end gap-1.5">
+        <button id="btnPoints" type="button" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-extrabold transition-colors" title="View Points & Rules">
+          <i data-lucide="star" class="w-3.5 h-3.5 text-amber-500 fill-amber-400"></i>
+          <span id="headerPointsText">0 pts</span>
+        </button>
+        <button id="btnSettings" type="button" class="inline-flex items-center justify-center w-9 h-9 rounded-xl text-slate-600 hover:bg-slate-100 border border-slate-200 transition-colors" title="Settings">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-1.5 sm:px-3 py-2.5 sm:py-4">
+
+    <!-- ==================== SCREEN 0: LOGIN / SIGN UP ==================== -->
+    <section id="screenAuth" class="hidden max-w-md mx-auto py-4 sm:py-8 animate-pop">
+      <div class="bg-white rounded-3xl border border-slate-200 shadow-xl shadow-indigo-500/10 p-5 sm:p-7 space-y-5">
+        <div class="text-center space-y-1">
+          <div class="w-12 h-12 rounded-2xl mx-auto bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center text-2xl shadow-md">
+            🤟
+          </div>
+          <h1 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight pt-1">Welcome to Bingo</h1>
+          <p class="text-xs sm:text-sm text-slate-500">Sign up to get your unique Player Code, or log in with your credentials.</p>
+        </div>
+
+        <!-- Auth Mode Tabs -->
+        <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl">
+          <button id="tabLogin" type="button" class="py-2 rounded-lg text-xs sm:text-sm font-bold bg-white text-indigo-700 shadow-sm transition-all">
+            Login
+          </button>
+          <button id="tabSignup" type="button" class="py-2 rounded-lg text-xs sm:text-sm font-bold text-slate-600 hover:text-slate-900 transition-all">
+            Sign Up
+          </button>
+        </div>
+
+        <!-- Auth Error Message -->
+        <div id="authError" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-semibold text-rose-700"></div>
+
+        <!-- LOGIN FORM -->
+        <form id="loginForm" class="space-y-3.5">
+          <div class="space-y-1">
+            <label for="loginUsername" class="block text-xs font-bold text-slate-700">Username</label>
+            <input id="loginUsername" type="text" required autocomplete="username" placeholder="Enter your username" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm font-medium" />
+          </div>
+          <div class="space-y-1">
+            <label for="loginCode" class="block text-xs font-bold text-slate-700">Player Code <span class="text-slate-400 font-normal">(3 letters + symbol + 2 digits)</span></label>
+            <input id="loginCode" type="text" required maxlength="6" placeholder="e.g. KMP#47" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm font-extrabold tracking-wider uppercase" />
+          </div>
+          <div class="space-y-1">
+            <label for="loginPassword" class="block text-xs font-bold text-slate-700">Password</label>
+            <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="Enter your password" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm font-medium" />
+          </div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md shadow-indigo-500/20 transition-all active:scale-95">
+            Login &amp; Play
+          </button>
+        </form>
+
+        <!-- SIGN UP FORM -->
+        <form id="signupForm" class="hidden space-y-3.5">
+          <div class="space-y-1">
+            <label for="signupUsername" class="block text-xs font-bold text-slate-700">Choose Username</label>
+            <input id="signupUsername" type="text" required minlength="2" maxlength="20" autocomplete="username" placeholder="e.g. varun_01" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm font-medium" />
+          </div>
+          <div class="space-y-1">
+            <label for="signupPassword" class="block text-xs font-bold text-slate-700">Create Password</label>
+            <input id="signupPassword" type="password" required minlength="4" autocomplete="new-password" placeholder="Choose a password (min 4 chars)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 outline-none text-sm font-medium" />
+          </div>
+          <p class="text-[11px] text-slate-500 bg-slate-50 rounded-xl px-3 py-2 border border-slate-200/80">
+            We'll generate a unique <strong>Player Code</strong> (3 letters + 1 symbol + 2 digits, e.g. <strong>BNG#42</strong>) for your account. Save it to log in later!
+          </p>
+          <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md shadow-emerald-500/20 transition-all active:scale-95">
+            Create Account &amp; Get Code
+          </button>
+        </form>
+
+        <!-- GENERATED CODE REVEAL CARD (after Sign Up) -->
+        <div id="codeRevealBox" class="hidden space-y-4 text-center animate-pop">
+          <div class="rounded-2xl bg-gradient-to-br from-indigo-50 to-violet-50 border-2 border-indigo-200 p-4 space-y-2">
+            <p class="text-xs font-bold uppercase tracking-wider text-indigo-700">Your Unique Player Code</p>
+            <div id="generatedCodeDisplay" class="text-3xl font-black tracking-widest text-indigo-900 select-all">KMP#47</div>
+            <p class="text-[11px] text-slate-600">Remember this code! You'll need <strong>Username + Code + Password</strong> to log in.</p>
+            <button id="btnCopyCode" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-white hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold transition-colors">
+              <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              <span>Copy Code</span>
+            </button>
+          </div>
+          <button id="btnContinueAfterSignup" type="button" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md shadow-indigo-500/20 transition-all">
+            Continue to Bingo →
+          </button>
+        </div>
+
+        <!-- Guest Option -->
+        <div class="pt-2 border-t border-slate-100 text-center">
+          <button id="btnGuestPlay" type="button" class="text-xs font-bold text-slate-500 hover:text-indigo-600 transition-colors">
+            Continue as Guest without Account →
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 1: HOME PAGE ==================== -->
+    <section id="screenHome" class="space-y-6 animate-pop">
+      <div class="bg-gradient-to-br from-indigo-600 via-violet-600 to-fuchsia-600 rounded-2xl p-5 sm:p-7 text-white shadow-lg shadow-indigo-500/15 relative overflow-hidden">
+        <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="space-y-1.5 max-w-xl">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-xs font-semibold tracking-wide backdrop-blur-sm">
+              7 Matrix Levels • Classic Paper Bingo Twist
+            </span>
+            <h1 class="text-2xl sm:text-3xl font-black tracking-tight">Pick Your Word &amp; Matrix Size</h1>
+            <p class="text-sm text-indigo-100 leading-relaxed">
+              Every word's letter count sets your grid size. Complete rows, columns, or diagonals to strike off each letter—finish the full word first to win!
+            </p>
+          </div>
+          <!-- Game Mode Switch -->
+          <div class="bg-white/15 backdrop-blur-md p-1.5 rounded-xl flex sm:flex-col gap-1 shrink-0 border border-white/20">
+            <button id="modeAiBtn" type="button" class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-sm transition-all">
+              <i data-lucide="bot" class="w-4 h-4"></i>
+              vs Computer Bot
+            </button>
+            <button id="modeFriendBtn" type="button" class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold text-white/90 hover:bg-white/10 transition-all">
+              <i data-lucide="users" class="w-4 h-4"></i>
+              Friend / Caller Mode
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 7 Matrix Level Cards -->
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold uppercase tracking-wider text-slate-500">Select a Matrix</h2>
+          <span id="selectedHint" class="text-xs font-semibold text-indigo-600">Selected: 5×5 BINGO</span>
+        </div>
+        <div id="levelCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </div>
+
+      <!-- Bottom Action Bar -->
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-slate-200/80">
+        <p id="modeDescription" class="text-xs sm:text-sm text-slate-600 text-center sm:text-left">
+          <strong>vs Computer Bot:</strong> Take turns calling numbers against a smart bot with its own hidden randomized matrix.
+        </p>
+        <button id="btnHomeNext" type="button" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md shadow-indigo-500/20 transition-all active:scale-95">
+          <span>Next: Setup Matrix</span>
+          <i data-lucide="arrow-right" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== FRIENDS SUB-PAGE OVERLAY ==================== -->
+    <div id="screenFriends" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+      <div class="bg-slate-50 rounded-3xl max-w-xl w-full h-[82vh] sm:h-[85vh] max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-pop">
+        <!-- Header -->
+        <div class="bg-white border-b border-slate-200 px-4 py-3.5 flex items-center justify-between gap-3 shrink-0">
+          <div>
+            <h2 class="text-base sm:text-lg font-black text-slate-900 leading-tight">Friends</h2>
+            <p id="friendsSubCount" class="text-[11px] font-semibold text-emerald-600">0 Active • 0 Total</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btnToggleAddFriend" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition-colors">
+              <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+              <span>Add Friend</span>
+            </button>
+            <button id="btnFriendsClose" type="button" aria-label="Close Friends" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center font-black text-lg leading-none transition-colors">&times;</button>
+          </div>
+        </div>
+
+        <!-- Body -->
+        <div class="p-4 space-y-3 overflow-y-auto flex-1">
+          <!-- Add Friend Form (collapsible) -->
+          <form id="addFriendForm" class="hidden bg-white rounded-2xl border border-indigo-200 p-3.5 shadow-sm space-y-2.5 animate-pop">
+            <div class="text-xs font-extrabold uppercase tracking-wider text-indigo-700">Add a New Friend</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input id="addFriendName" type="text" required minlength="2" maxlength="20" placeholder="Friend's Username" class="px-3 py-2 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none text-sm font-medium" />
+              <input id="addFriendCode" type="text" required maxlength="6" placeholder="Player Code (e.g. VRS*19)" class="px-3 py-2 rounded-xl border border-slate-200 focus:border-indigo-500 outline-none text-sm font-bold uppercase tracking-wider" />
+            </div>
+            <div class="flex items-center justify-end gap-2">
+              <button id="btnCancelAddFriend" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Cancel</button>
+              <button type="submit" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Save Friend</button>
+            </div>
+          </form>
+
+          <!-- Search Friends -->
+          <div class="relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input id="friendSearchInput" type="text" placeholder="Search friends by name or code..." class="w-full pl-10 pr-4 py-2 rounded-xl bg-white border border-slate-200 focus:border-indigo-500 outline-none text-sm font-medium shadow-sm" />
+          </div>
+
+          <!-- Friends List -->
+          <div id="friendsList" class="space-y-2.5"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SCREEN 2: MATRIX SETUP ==================== -->
+    <section id="screenSetup" class="hidden max-w-xl mx-auto animate-pop">
+      <div class="space-y-3">
+        <div class="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="setupSizeBadge" class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-indigo-100 text-indigo-700">5×5</span>
+              <h2 id="setupTitle" class="text-base sm:text-lg font-black text-slate-900 tracking-tight">Matrix Setup</h2>
+            </div>
+            <p id="setupSubtitle" class="text-xs text-slate-500 mt-0.5">
+              Arrange numbers 1–25 randomly, or tap Manual Fill to place them box by box.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btnShuffle" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-xs sm:text-sm transition-colors">
+              <i data-lucide="shuffle" class="w-4 h-4"></i>
+              Randomize
+            </button>
+            <button id="btnClearBoard" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs sm:text-sm transition-colors">
+              <i data-lucide="eraser" class="w-4 h-4"></i>
+              Manual Fill
+            </button>
+            <button id="btnFillRemaining" type="button" class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs sm:text-sm transition-colors">
+              <i data-lucide="sparkles" class="w-4 h-4"></i>
+              Fill Rest
+            </button>
+          </div>
+        </div>
+
+        <!-- Manual Fill Helper Banner -->
+        <div id="manualBanner" class="hidden bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2 flex items-center justify-between gap-2 text-xs sm:text-sm text-amber-900">
+          <div class="flex items-center gap-2">
+            <i data-lucide="hand" class="w-4 h-4 text-amber-600 shrink-0"></i>
+            <span>Tap any empty box to place <strong id="nextManualNum" class="text-amber-700 text-base">1</strong> (tap a filled box to remove it).</span>
+          </div>
+          <span id="manualProgress" class="font-bold text-amber-700 shrink-0">0 / 25</span>
+        </div>
+
+        <!-- Setup Grid directly on background (no rectangular white box) -->
+        <div class="matrix-fit-wrap">
+          <div id="setupGrid" class="matrix-grid"></div>
+        </div>
+
+        <!-- Setup Navigation cleanly positioned just below the grid -->
+        <div class="pt-4 flex items-center justify-between gap-3">
+          <button id="btnSetupBack" type="button" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-sm shadow-sm transition-colors">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            Back
+          </button>
+          <button id="btnSetupNext" type="button" class="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-sm shadow-md shadow-emerald-500/20 transition-all active:scale-95">
+            <span>Next: Start Game</span>
+            <i data-lucide="play" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SCREEN 3: PLAY GAME ==================== -->
+    <section id="screenPlay" class="hidden max-w-xl mx-auto animate-pop">
+      <div class="space-y-2.5">
+
+        <!-- Word Progress & Turn Status Card -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span id="playSizeBadge" class="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-indigo-100 text-indigo-700">5×5</span>
+              <span id="playModeBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600">vs Bot</span>
+            </div>
+            <div id="turnStatusPill" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span id="turnStatusText">Your Turn — Tap any number</span>
+            </div>
+          </div>
+
+          <!-- Player Word Tiles -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs font-bold text-slate-500">
+              <span>YOUR WORD</span>
+              <span id="playerLinesCount" class="text-emerald-600">0 / 5 letters</span>
+            </div>
+            <div id="playerWordTiles" class="flex items-center justify-center gap-1 sm:gap-1.5 flex-wrap"></div>
+          </div>
+
+          <!-- Bot Word Tiles (visible in AI mode) -->
+          <div id="botProgressRow" class="pt-2.5 border-t border-slate-100 space-y-1.5">
+            <div class="flex items-center justify-between text-xs font-bold text-slate-500">
+              <span class="inline-flex items-center gap-1"><i data-lucide="bot" class="w-3.5 h-3.5 text-rose-500"></i> BOT WORD</span>
+              <span id="botLinesCount" class="text-rose-600">0 / 5 letters</span>
+            </div>
+            <div id="botWordTiles" class="flex items-center justify-center gap-1 flex-wrap"></div>
+          </div>
+        </div>
+
+        <!-- Called Numbers Strip (ABOVE the grid, larger readable numbers) -->
+        <div class="bg-white rounded-2xl border border-slate-200 px-3.5 py-2.5 shadow-sm space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Called Numbers (<span id="calledCount">0</span>)</span>
+            <div class="flex items-center gap-1.5">
+              <button id="btnUndoCall" type="button" class="hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors">
+                <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
+                Undo
+              </button>
+              <button id="btnAutoCall" type="button" class="hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold transition-colors">
+                <i data-lucide="dices" class="w-3.5 h-3.5"></i>
+                Random Call
+              </button>
+            </div>
+          </div>
+          <div id="calledHistory" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 min-h-[36px]">
+            <span class="text-xs sm:text-sm text-slate-400 italic">No numbers called yet — tap any box to start!</span>
+          </div>
+        </div>
+
+        <!-- Interactive Play Board (NO white box around it) -->
+        <div class="matrix-fit-wrap">
+          <div id="playGrid" class="matrix-grid"></div>
+        </div>
+
+        <!-- Bottom Game Buttons cleanly outside & below the matrix -->
+        <div class="pt-5 flex items-center justify-between gap-3">
+          <button id="btnPlayDrop" type="button" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-sm shadow-sm transition-colors">
+            <i data-lucide="flag" class="w-4 h-4"></i>
+            <span>Drop</span>
+          </button>
+
+          <button id="btnWordStop" type="button" disabled class="flex-1 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-black text-sm tracking-wide transition-all disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg shadow-emerald-500/30 active:scale-95">
+            <i data-lucide="trophy" class="w-4 h-4 shrink-0"></i>
+            <span id="btnWordStopText">WORD STOP</span>
+          </button>
+        </div>
+
+        <!-- Quick Messages / Emoji Reactions (shown in Friend Mode) -->
+        <div id="quickReactionsBar" class="hidden bg-white rounded-2xl border border-slate-200 px-3 py-2 shadow-sm space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Quick Messages</span>
+            <span id="quickReactionSent" class="text-[11px] font-bold text-indigo-600"></span>
+          </div>
+          <div class="flex items-center justify-between gap-1 overflow-x-auto no-scrollbar">
+            <button type="button" data-emoji="👍" class="quick-emoji-btn flex-1 min-w-[36px] h-10 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200/80 text-xl flex items-center justify-center transition-transform active:scale-90">👍</button>
+            <button type="button" data-emoji="🤬" class="quick-emoji-btn flex-1 min-w-[36px] h-10 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200/80 text-xl flex items-center justify-center transition-transform active:scale-90">🤬</button>
+            <button type="button" data-emoji="🤣" class="quick-emoji-btn flex-1 min-w-[36px] h-10 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200/80 text-xl flex items-center justify-center transition-transform active:scale-90">🤣</button>
+            <button type="button" data-emoji="😛" class="quick-emoji-btn flex-1 min-w-[36px] h-10 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200/80 text-xl flex items-center justify-center transition-transform active:scale-90">😛</button>
+            <button type="button" data-emoji="😜" class="quick-emoji-btn flex-1 min-w-[36px] h-10 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200/80 text-xl flex items-center justify-center transition-transform active:scale-90">😜</button>
+            <button type="button" data-emoji="😤" class="quick-emoji-btn flex-1 min-w-[36px] h-10 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200/80 text-xl flex items-center justify-center transition-transform active:scale-90">😤</button>
+            <button type="button" data-emoji="😭" class="quick-emoji-btn flex-1 min-w-[36px] h-10 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200/80 text-xl flex items-center justify-center transition-transform active:scale-90">😭</button>
+            <button type="button" data-emoji="🤫" class="quick-emoji-btn flex-1 min-w-[36px] h-10 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200/80 text-xl flex items-center justify-center transition-transform active:scale-90">🤫</button>
+            <button type="button" data-emoji="🙌" class="quick-emoji-btn flex-1 min-w-[36px] h-10 rounded-xl bg-slate-50 hover:bg-indigo-50 border border-slate-200/80 text-xl flex items-center justify-center transition-transform active:scale-90">🙌</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== VICTORY MODAL ==================== -->
+  <div id="winModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl space-y-5 animate-pop max-h-[92vh] overflow-y-auto">
+      <div class="text-center space-y-2">
+        <div id="winIconWrap" class="w-16 h-16 rounded-2xl mx-auto flex items-center justify-center bg-emerald-100 text-emerald-600">
+          <i id="winIcon" data-lucide="trophy" class="w-9 h-9"></i>
+        </div>
+        <h3 id="winTitle" class="text-2xl font-black text-slate-900">BINGO! You Win!</h3>
+        <p id="winSubtitle" class="text-sm text-slate-600">You completed all 5 lines in 14 turns.</p>
+      </div>
+
+      <div id="winWordTiles" class="flex items-center justify-center gap-1.5 flex-wrap"></div>
+
+      <div id="winPointsDelta" class="rounded-xl px-4 py-2 text-center text-xs sm:text-sm font-extrabold bg-amber-50 border border-amber-200 text-amber-800"></div>
+
+      <!-- Optional Bot Board Reveal Button -->
+      <div id="botRevealContainer" class="hidden pt-2 border-t border-slate-100">
+        <button id="btnToggleBotBoard" type="button" class="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold flex items-center justify-center gap-2 transition-colors">
+          <i data-lucide="eye" class="w-4 h-4"></i>
+          <span>Inspect Bot's Matrix</span>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <button id="btnWinPlayAgain" type="button" class="py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm transition-colors">
+          Play Again
+        </button>
+        <button id="btnWinNextLevel" type="button" class="py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md shadow-indigo-500/20 transition-colors">
+          Next Level →
+        </button>
+      </div>
+      <button id="btnWinHome" type="button" class="w-full py-2 text-xs font-bold text-slate-500 hover:text-slate-800 transition-colors">
+        Back to Home Page
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== BOT MATRIX INSPECT MODAL ==================== -->
+  <div id="botMatrixModal" class="hidden fixed inset-0 z-[60] bg-slate-900/80 backdrop-blur-sm overflow-y-auto p-3 sm:p-6">
+    <div class="bg-white rounded-3xl max-w-xl w-full mx-auto my-2 sm:my-6 p-4 sm:p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="w-8 h-8 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center">
+            <i data-lucide="bot" class="w-4 h-4"></i>
+          </span>
+          <div>
+            <h3 id="botMatrixTitle" class="text-base sm:text-lg font-black text-slate-900 leading-tight">Bot's Matrix</h3>
+            <p class="text-[11px] font-medium text-slate-500">Bot's randomized board &amp; completed lines</p>
+          </div>
+        </div>
+        <button id="btnCloseBotMatrix" type="button" class="w-9 h-9 rounded-full bg-slate-100 hover:bg-rose-100 text-slate-600 hover:text-rose-600 flex items-center justify-center transition-colors" aria-label="Close Bot Matrix">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div id="botRevealGrid" class="mx-auto" style="display: grid; width: 100%; max-width: 460px;"></div>
+
+      <div class="flex items-center justify-center gap-4 text-[11px] font-semibold text-slate-500 pt-1">
+        <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-rose-500 inline-block"></span>Line Complete</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-indigo-500 inline-block"></span>Crossed</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-slate-100 border border-slate-300 inline-block"></span>Uncalled</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== DROP CONFIRM MODAL ==================== -->
+  <div id="dropModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4 animate-pop text-center">
+      <div class="w-12 h-12 rounded-2xl mx-auto flex items-center justify-center bg-rose-100 text-rose-600">
+        <i data-lucide="flag" class="w-6 h-6"></i>
+      </div>
+      <div class="space-y-1">
+        <h3 class="text-lg font-black text-slate-900">Drop this round?</h3>
+        <p class="text-xs sm:text-sm text-slate-500">Your current board progress will be cleared and you'll return to the Home screen.</p>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5 pt-1">
+        <button id="btnCancelDrop" type="button" class="py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm transition-colors">
+          Keep Playing
+        </button>
+        <button id="btnConfirmDrop" type="button" class="py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm shadow-md shadow-rose-500/20 transition-colors">
+          Yes, Drop
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== POINTS & POINT RULES MODAL ==================== -->
+  <div id="pointsModal" class="hidden fixed inset-0 z-[65] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-pop">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center">
+            <i data-lucide="star" class="w-5 h-5 fill-amber-400"></i>
+          </div>
+          <div>
+            <h3 class="text-lg font-black text-slate-900 leading-tight">Your Points &amp; Rules</h3>
+            <p id="pointsTierBadge" class="text-[11px] font-bold text-indigo-600">Safe Zone (Below 50 pts)</p>
+          </div>
+        </div>
+        <button id="btnClosePoints" type="button" class="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Current Score Card -->
+      <div class="rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50 border border-amber-200 p-4 text-center space-y-2">
+        <div class="text-xs font-bold uppercase tracking-wider text-amber-700">Total Points</div>
+        <div id="modalPointsValue" class="text-4xl font-black text-amber-900">0</div>
+        <div class="w-full h-2 rounded-full bg-amber-200/70 overflow-hidden">
+          <div id="pointsProgressBar" class="h-full rounded-full bg-amber-500 transition-all duration-300" style="width: 0%"></div>
+        </div>
+        <p id="pointsProgressNote" class="text-[11px] font-semibold text-amber-800">50 more points to unlock 50+ Pro Rules</p>
+      </div>
+
+      <!-- Point Rules List -->
+      <div class="space-y-2 text-xs sm:text-sm">
+        <div class="font-extrabold text-slate-800 uppercase tracking-wider text-[11px]">Point Rules</div>
+        <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3 flex items-center justify-between gap-2">
+          <span class="font-bold text-emerald-900">Before 50 Points (0 – 49.5)</span>
+          <span class="font-extrabold text-emerald-700 shrink-0">Win +1 • Loss 0</span>
+        </div>
+        <div class="rounded-xl bg-rose-50 border border-rose-200 p-3 flex items-center justify-between gap-2">
+          <span class="font-bold text-rose-900">At 50+ Points (Pro Rule)</span>
+          <span class="font-extrabold text-rose-700 shrink-0">Win +1 • Loss −0.5</span>
+        </div>
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 flex items-center justify-between gap-2">
+          <span class="font-bold text-slate-700">Tie Match</span>
+          <span class="font-extrabold text-slate-600 shrink-0">0 Points</span>
+        </div>
+      </div>
+
+      <button id="btnGotItPoints" type="button" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition-colors">
+        Got It
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== PROFILE MODAL ==================== -->
+  <div id="profileModal" class="hidden fixed inset-0 z-[65] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-5 animate-pop">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-black text-slate-900">Player Profile</h3>
+        <button id="btnCloseProfile" type="button" class="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-3.5 p-3.5 rounded-2xl bg-gradient-to-br from-indigo-50 to-violet-50 border border-indigo-200/80">
+        <div id="profileAvatar" class="w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-black text-2xl shrink-0">
+          G
+        </div>
+        <div class="min-w-0 flex-1">
+          <div id="profileUsername" class="text-lg font-black text-slate-900 truncate">Guest</div>
+          <div id="profileCodeRow" class="flex items-center gap-1.5 mt-0.5">
+            <span class="text-xs font-bold text-indigo-700">Code: <span id="profileCode" class="tracking-wider">—</span></span>
+            <button id="btnProfileCopyCode" type="button" class="hidden px-2 py-0.5 rounded-md bg-white hover:bg-indigo-100 border border-indigo-200 text-[10px] font-bold text-indigo-700">Copy</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Profile Stats -->
+      <div class="grid grid-cols-3 gap-2.5 text-center">
+        <div class="rounded-2xl bg-amber-50 border border-amber-200 p-3">
+          <div id="profileStatPoints" class="text-xl font-black text-amber-900">0</div>
+          <div class="text-[11px] font-bold text-amber-700">Points</div>
+        </div>
+        <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3">
+          <div id="profileStatWins" class="text-xl font-black text-emerald-900">0</div>
+          <div class="text-[11px] font-bold text-emerald-700">Wins</div>
+        </div>
+        <div class="rounded-2xl bg-slate-50 border border-slate-200 p-3">
+          <div id="profileStatPlayed" class="text-xl font-black text-slate-900">0</div>
+          <div class="text-[11px] font-bold text-slate-600">Matches</div>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <button id="btnProfileAuthAction" type="button" class="w-full py-2.5 px-4 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-sm transition-colors flex items-center justify-center gap-2">
+          <i data-lucide="log-out" class="w-4 h-4"></i>
+          <span id="btnProfileAuthText">Log Out</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SETTINGS MODAL ==================== -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-[65] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-pop">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+            <i data-lucide="settings" class="w-5 h-5"></i>
+          </div>
+          <h3 class="text-lg font-black text-slate-900">Settings</h3>
+        </div>
+        <button id="btnCloseSettings" type="button" class="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="space-y-2.5 text-sm">
+        <!-- 1. Sound Effects -->
+        <div class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
+          <div>
+            <div class="font-bold text-slate-800">Sound Effects</div>
+            <div class="text-[11px] text-slate-500">Tap, line strike &amp; win chimes</div>
+          </div>
+          <button id="toggleSoundSetting" type="button" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition-colors bg-indigo-600 text-white">ON</button>
+        </div>
+
+        <!-- 2. Vibration / Haptics -->
+        <div class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
+          <div>
+            <div class="font-bold text-slate-800">Vibration Feedback</div>
+            <div class="text-[11px] text-slate-500">Gentle buzz on taps &amp; wins</div>
+          </div>
+          <button id="toggleVibrateSetting" type="button" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition-colors bg-indigo-600 text-white">ON</button>
+        </div>
+
+        <!-- 3. Bot Speed -->
+        <div class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200/80 gap-2">
+          <div>
+            <div class="font-bold text-slate-800">Bot Turn Speed</div>
+            <div class="text-[11px] text-slate-500">How fast the Bot plays</div>
+          </div>
+          <div class="inline-flex bg-slate-200/70 p-0.5 rounded-lg text-[11px] font-bold">
+            <button type="button" data-bot-speed="fast" class="bot-speed-btn px-2 py-1 rounded-md">Fast</button>
+            <button type="button" data-bot-speed="normal" class="bot-speed-btn px-2 py-1 rounded-md">Normal</button>
+            <button type="button" data-bot-speed="slow" class="bot-speed-btn px-2 py-1 rounded-md">Slow</button>
+          </div>
+        </div>
+
+        <!-- 4. Confetti Celebrations -->
+        <div class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
+          <div>
+            <div class="font-bold text-slate-800">Win Confetti</div>
+            <div class="text-[11px] text-slate-500">Party confetti when you win</div>
+          </div>
+          <button id="toggleConfettiSetting" type="button" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition-colors bg-indigo-600 text-white">ON</button>
+        </div>
+
+        <!-- 5. Highlight Last Called Number -->
+        <div class="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
+          <div>
+            <div class="font-bold text-slate-800">Highlight Last Number</div>
+            <div class="text-[11px] text-slate-500">Amber ring on latest called box</div>
+          </div>
+          <button id="toggleHighlightSetting" type="button" class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition-colors bg-indigo-600 text-white">ON</button>
+        </div>
+      </div>
+
+      <button id="btnRules" type="button" class="w-full py-2.5 px-4 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-sm transition-colors flex items-center justify-center gap-2">
+        <i data-lucide="help-circle" class="w-4 h-4"></i>
+        <span>How to Play (Game Rules)</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== RULES MODAL ==================== -->
+  <div id="rulesModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4 animate-pop">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-black text-slate-900">How to Play Bingo</h3>
+        <button id="btnCloseRules" type="button" class="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <ol class="space-y-2.5 text-sm text-slate-600 list-decimal pl-5 leading-relaxed">
+        <li><strong>Pick a Word Matrix:</strong> Each word's letter count sets the grid size—from <strong>4×4 LAYS</strong> (1–16) up to <strong>10×10 GOVERNMENT</strong> (1–100).</li>
+        <li><strong>Randomize Your Board:</strong> Auto-shuffle or tap boxes manually to place numbers 1 to N² in your own secret order.</li>
+        <li><strong>Call Numbers in Turns:</strong> On each turn, call a number. Both players strike out that number on their own matrix.</li>
+        <li><strong>Strike Out Letters:</strong> Every full horizontal, vertical, or main diagonal line of N crossed-out numbers cancels <strong>1 letter</strong> of the word.</li>
+        <li><strong>Win the Round:</strong> The first player to cancel all letters of the word wins!</li>
+      </ol>
+      <button id="btnGotItRules" type="button" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition-colors">
+        Got It
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-full bg-slate-900 text-white text-xs sm:text-sm font-semibold shadow-xl opacity-0 pointer-events-none transition-opacity duration-200">
+    Line completed!
+  </div>
+
+  <script>
+    // ==================== LEVEL DEFINITIONS ====================
+    const LEVELS = [
+      { id: 'lays',       word: 'LAYS',       size: 4,  theme: 'from-amber-400 to-orange-500',   badge: 'bg-amber-100 text-amber-800',   tagline: 'Quick Blitz • 1–16' },
+      { id: 'bingo',      word: 'BINGO',      size: 5,  theme: 'from-indigo-500 to-violet-600',  badge: 'bg-indigo-100 text-indigo-800', tagline: 'Classic Game • 1–25' },
+      { id: 'newton',     word: 'NEWTON',     size: 6,  theme: 'from-sky-500 to-blue-600',       badge: 'bg-sky-100 text-sky-800',       tagline: 'Gravity Grid • 1–36' },
+      { id: 'gongura',    word: 'GONGURA',    size: 7,  theme: 'from-emerald-500 to-teal-600',   badge: 'bg-emerald-100 text-emerald-800', tagline: 'Tangy Challenge • 1–49' },
+      { id: 'palakura',   word: 'PALAKURA',   size: 8,  theme: 'from-green-500 to-emerald-700',  badge: 'bg-green-100 text-green-800',   tagline: 'Leafy Marathon • 1–64' },
+      { id: 'thotakura',  word: 'THOTAKURA',  size: 9,  theme: 'from-rose-500 to-pink-600',      badge: 'bg-rose-100 text-rose-800',     tagline: 'Grand Grid • 1–81' },
+      { id: 'government', word: 'GOVERNMENT', size: 10, theme: 'from-purple-600 to-indigo-800',  badge: 'bg-purple-100 text-purple-800', tagline: 'Ultimate Century • 1–100' }
+    ];
+
+    // ==================== AUDIO ENGINE (Web Audio API) ====================
+    let audioCtx = null;
+    let soundEnabled = true;
+
+    function ensureAudio() {
+      if (!soundEnabled) return null;
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playTone(freq, duration = 0.09, type = 'sine', gainVal = 0.12, delay = 0) {
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      const now = ctx.currentTime + delay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+
+    function playTapSound() {
+      playTone(520, 0.07, 'triangle', 0.11);
+      if (state.settings && state.settings.vibrate && navigator.vibrate) {
+        try { navigator.vibrate(12); } catch (e) {}
+      }
+    }
+
+    function playLineSound() {
+      playTone(587.33, 0.12, 'sine', 0.13, 0);
+      playTone(880, 0.18, 'sine', 0.14, 0.09);
+    }
+
+    function playWinSound(isPlayerWin) {
+      if (isPlayerWin) {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+          playTone(f, 0.22, 'triangle', 0.15, idx * 0.09);
+        });
+      } else {
+        [440, 392, 349.23, 293.66].forEach((f, idx) => {
+          playTone(f, 0.2, 'sawtooth', 0.08, idx * 0.1);
+        });
+      }
+    }
+
+    // ==================== GAME STATE ====================
+    const AUTH_USERS_KEY = 'bingo_users_v1';
+    const AUTH_SESSION_KEY = 'bingo_session_v1';
+    const GUEST_POINTS_KEY = 'bingo_guest_points_v1';
+    const CODE_SYMBOLS = '*$#@%&¥£€§';
+
+    const SETTINGS_KEY = 'bingo_settings_v1';
+
+    const state = {
+      currentUser: null, // { username, code } or null
+      points: 0,
+      wins: 0,
+      played: 0,
+      pointsScoredThisMatch: false,
+      settings: {
+        sound: true,
+        vibrate: true,
+        botSpeed: 'normal', // 'fast' | 'normal' | 'slow'
+        confetti: true,
+        highlightLast: true
+      },
+      screen: 'auth', // 'auth' | 'home' | 'friends' | 'setup' | 'play'
+      selectedFriend: null,
+      friends: [],
+      selectedLevelIdx: 1, // Default: 5x5 BINGO
+      mode: 'ai', // 'ai' | 'friend'
+      setupBoard: [], // array of length N*N (number or null)
+      manualMode: false,
+      playerBoard: [],
+      botBoard: [],
+      calledNumbers: [], // ordered array of called numbers
+      calledSet: new Set(),
+      lastCalled: null,
+      turn: 'player', // 'player' | 'bot'
+      gameOver: false,
+      winner: null, // 'player' | 'bot' | 'tie'
+      botTimer: null,
+      prevPlayerLines: 0,
+      prevBotLines: 0,
+      playerReadyToStop: false
+    };
+
+    function syncGridHeight(gridEl) {
+      if (!gridEl) return;
+      requestAnimationFrame(() => {
+        const w = gridEl.getBoundingClientRect().width;
+        const h = Math.max(w, gridEl.scrollHeight);
+        if (h > 0) {
+          gridEl.style.minHeight = Math.ceil(h) + 'px';
+        }
+      });
+    }
+
+    function applyGridSizing(gridEl, size) {
+      const capPx = size >= 8 ? 440 : (size >= 6 ? 400 : 360);
+      gridEl.style.gridTemplateColumns = `repeat(${size}, minmax(0, 1fr))`;
+      gridEl.style.width = `min(100%, ${capPx}px, max(190px, calc(100dvh - 410px)))`;
+      gridEl.style.maxWidth = '100%';
+      syncGridHeight(gridEl);
+    }
+
+    window.addEventListener('resize', () => {
+      if (state.screen === 'setup') syncGridHeight(document.getElementById('setupGrid'));
+      if (state.screen === 'play') syncGridHeight(document.getElementById('playGrid'));
+    });
+
+    // ==================== HELPERS ====================
+    function currentLevel() {
+      return LEVELS[state.selectedLevelIdx];
+    }
+
+    function shuffledNumbers(n, avoidBoard = null) {
+      const len = n * n;
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const arr = Array.from({ length: len }, (_, i) => i + 1);
+        for (let i = arr.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        if (!avoidBoard || avoidBoard.length !== len || arr.some((v, idx) => v !== avoidBoard[idx])) {
+          return arr;
+        }
+      }
+      const fallback = Array.from({ length: len }, (_, i) => i + 1);
+      [fallback[0], fallback[1]] = [fallback[1], fallback[0]];
+      return fallback;
+    }
+
+    function getAllLines(size) {
+      const lines = [];
+      // Rows
+      for (let r = 0; r < size; r++) {
+        const row = [];
+        for (let c = 0; c < size; c++) row.push(r * size + c);
+        lines.push(row);
+      }
+      // Columns
+      for (let c = 0; c < size; c++) {
+        const col = [];
+        for (let r = 0; r < size; r++) col.push(r * size + c);
+        lines.push(col);
+      }
+      // Main Diagonals
+      const diag1 = [];
+      const diag2 = [];
+      for (let i = 0; i < size; i++) {
+        diag1.push(i * size + i);
+        diag2.push(i * size + (size - 1 - i));
+      }
+      lines.push(diag1, diag2);
+      return lines;
+    }
+
+    function evaluateBoard(board, size, calledSet) {
+      const lines = getAllLines(size);
+      const completedLines = [];
+      const completedCellIndices = new Set();
+      for (const line of lines) {
+        if (line.every(idx => calledSet.has(board[idx]))) {
+          completedLines.push(line);
+          line.forEach(idx => completedCellIndices.add(idx));
+        }
+      }
+      return {
+        lineCount: completedLines.length,
+        cappedLetters: Math.min(completedLines.length, size),
+        completedCellIndices
+      };
+    }
+
+    function pickSmartBotNumber() {
+      const { size } = currentLevel();
+      const lines = getAllLines(size);
+      const scores = new Map();
+
+      // Score each uncrossed cell by how close its lines are to completion
+      for (const line of lines) {
+        let marked = 0;
+        const unmarkedIndices = [];
+        for (const idx of line) {
+          if (state.calledSet.has(state.botBoard[idx])) {
+            marked++;
+          } else {
+            unmarkedIndices.push(idx);
+          }
+        }
+        if (unmarkedIndices.length === 0) continue;
+        // Exponential weight for lines near completion
+        const remaining = unmarkedIndices.length;
+        const weight = remaining === 1 ? 1000 : Math.pow(size - remaining + 1, 2.4);
+        for (const idx of unmarkedIndices) {
+          const num = state.botBoard[idx];
+          scores.set(num, (scores.get(num) || 0) + weight);
+        }
+      }
+
+      let bestScore = -1;
+      let candidates = [];
+      for (const [num, sc] of scores.entries()) {
+        if (sc > bestScore) {
+          bestScore = sc;
+          candidates = [num];
+        } else if (Math.abs(sc - bestScore) < 0.01) {
+          candidates.push(num);
+        }
+      }
+      if (candidates.length === 0) {
+        const leftover = state.botBoard.filter(n => !state.calledSet.has(n));
+        return leftover[Math.floor(Math.random() * leftover.length)];
+      }
+      return candidates[Math.floor(Math.random() * candidates.length)];
+    }
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      el.classList.add('opacity-100');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        el.classList.remove('opacity-100');
+        el.classList.add('opacity-0');
+      }, 1900);
+    }
+
+    function cellFontClass(size) {
+      if (size <= 4) return 'text-2xl sm:text-3xl';
+      if (size === 5) return 'text-xl sm:text-2xl';
+      if (size === 6) return 'text-lg sm:text-xl';
+      if (size === 7) return 'text-base sm:text-lg';
+      if (size === 8) return 'text-sm sm:text-base';
+      if (size === 9) return 'text-xs sm:text-sm';
+      return 'text-[11px] sm:text-sm';
+    }
+
+    // ==================== AUTH & PLAYER CODE ====================
+    function loadSavedUsers() {
+      try {
+        return JSON.parse(localStorage.getItem(AUTH_USERS_KEY) || '[]');
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveUsers(users) {
+      try {
+        localStorage.setItem(AUTH_USERS_KEY, JSON.stringify(users));
+      } catch (e) {}
+    }
+
+    function loadSession() {
+      try {
+        return JSON.parse(localStorage.getItem(AUTH_SESSION_KEY) || 'null');
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function saveSession(user) {
+      try {
+        if (user) localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(user));
+        else localStorage.removeItem(AUTH_SESSION_KEY);
+      } catch (e) {}
+    }
+
+    async function hashPassword(pw) {
+      try {
+        if (window.crypto && crypto.subtle) {
+          const data = new TextEncoder().encode(pw);
+          const buf = await crypto.subtle.digest('SHA-256', data);
+          return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+      } catch (e) {}
+      // Simple deterministic fallback
+      let h = 0;
+      for (let i = 0; i < pw.length; i++) h = ((h << 5) - h + pw.charCodeAt(i)) | 0;
+      return 'fb_' + h;
+    }
+
+    function generatePlayerCode(existingUsers) {
+      const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+      const usedCodes = new Set(existingUsers.map(u => u.code));
+      for (let attempt = 0; attempt < 50; attempt++) {
+        let code = '';
+        for (let i = 0; i < 3; i++) code += letters[Math.floor(Math.random() * letters.length)];
+        code += CODE_SYMBOLS[Math.floor(Math.random() * CODE_SYMBOLS.length)];
+        const digits = String(Math.floor(Math.random() * 100)).padStart(2, '0');
+        code += digits;
+        if (!usedCodes.has(code)) return code;
+      }
+      return 'BNG#99';
+    }
+
+    function formatPts(val) {
+      return Number.isInteger(val) ? String(val) : val.toFixed(1);
+    }
+
+    function loadCurrentPoints() {
+      try {
+        if (state.currentUser) {
+          const users = loadSavedUsers();
+          const u = users.find(x => x.username === state.currentUser.username && x.code === state.currentUser.code);
+          return u && typeof u.points === 'number' ? u.points : 0;
+        }
+        return parseFloat(localStorage.getItem(GUEST_POINTS_KEY) || '0') || 0;
+      } catch (e) {
+        return 0;
+      }
+    }
+
+    function saveCurrentPoints(pts) {
+      state.points = Math.max(0, Math.round(pts * 10) / 10);
+      try {
+        if (state.currentUser) {
+          const users = loadSavedUsers();
+          const idx = users.findIndex(x => x.username === state.currentUser.username && x.code === state.currentUser.code);
+          if (idx !== -1) {
+            users[idx].points = state.points;
+            saveUsers(users);
+          }
+        } else {
+          localStorage.setItem(GUEST_POINTS_KEY, String(state.points));
+        }
+      } catch (e) {}
+      updatePointsUI();
+    }
+
+    function updatePointsUI() {
+      const ptsStr = formatPts(state.points);
+      document.getElementById('headerPointsText').textContent = `${ptsStr} pts`;
+      document.getElementById('modalPointsValue').textContent = `${ptsStr} pts`;
+
+      const isPro = state.points >= 50;
+      document.getElementById('pointsTierBadge').textContent = isPro
+        ? '50+ Pro Zone Active (Loss = −0.5 pt)'
+        : 'Safe Zone (Below 50 pts • Loss = 0)';
+      const pct = Math.min(100, (state.points / 50) * 100);
+      document.getElementById('pointsProgressBar').style.width = `${pct}%`;
+      document.getElementById('pointsProgressNote').textContent = isPro
+        ? '50+ reached! Winning gives +1 pt, losing deducts 0.5 pt.'
+        : `${formatPts(50 - state.points)} more points to reach 50+ Pro Rules`;
+    }
+
+    function loadUserStats() {
+      try {
+        if (state.currentUser) {
+          const users = loadSavedUsers();
+          const u = users.find(x => x.username === state.currentUser.username && x.code === state.currentUser.code);
+          return {
+            wins: u && typeof u.wins === 'number' ? u.wins : 0,
+            played: u && typeof u.played === 'number' ? u.played : 0
+          };
+        }
+        return JSON.parse(localStorage.getItem('bingo_guest_stats_v1') || '{"wins":0,"played":0}');
+      } catch (e) {
+        return { wins: 0, played: 0 };
+      }
+    }
+
+    function saveUserStats(wins, played) {
+      state.wins = wins;
+      state.played = played;
+      try {
+        if (state.currentUser) {
+          const users = loadSavedUsers();
+          const idx = users.findIndex(x => x.username === state.currentUser.username && x.code === state.currentUser.code);
+          if (idx !== -1) {
+            users[idx].wins = wins;
+            users[idx].played = played;
+            saveUsers(users);
+          }
+        } else {
+          localStorage.setItem('bingo_guest_stats_v1', JSON.stringify({ wins, played }));
+        }
+      } catch (e) {}
+    }
+
+    function updateHeaderUserBadge() {
+      const text = document.getElementById('userBadgeText');
+      text.textContent = state.currentUser ? state.currentUser.username : 'Guest';
+      state.points = loadCurrentPoints();
+      const st = loadUserStats();
+      state.wins = st.wins || 0;
+      state.played = st.played || 0;
+      updatePointsUI();
+    }
+
+    function openProfileModal() {
+      const isLoggedIn = !!state.currentUser;
+      const name = isLoggedIn ? state.currentUser.username : 'Guest Player';
+      document.getElementById('profileAvatar').textContent = name.charAt(0).toUpperCase();
+      document.getElementById('profileUsername').textContent = name;
+      document.getElementById('profileCode').textContent = isLoggedIn ? state.currentUser.code : 'Not Signed In';
+      document.getElementById('btnProfileCopyCode').classList.toggle('hidden', !isLoggedIn);
+      document.getElementById('profileStatPoints').textContent = formatPts(state.points);
+      document.getElementById('profileStatWins').textContent = state.wins;
+      document.getElementById('profileStatPlayed').textContent = state.played;
+      document.getElementById('btnProfileAuthText').textContent = isLoggedIn ? 'Log Out' : 'Login / Sign Up';
+      document.getElementById('profileModal').classList.remove('hidden');
+    }
+
+    function loadSettings() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+        if (saved && typeof saved === 'object') {
+          state.settings = { ...state.settings, ...saved };
+        }
+      } catch (e) {}
+      soundEnabled = !!state.settings.sound;
+    }
+
+    function saveSettings() {
+      soundEnabled = !!state.settings.sound;
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
+      } catch (e) {}
+      updateSettingsUI();
+    }
+
+    function updateSettingsUI() {
+      const setToggle = (id, val) => {
+        const btn = document.getElementById(id);
+        btn.textContent = val ? 'ON' : 'OFF';
+        btn.className = `px-3 py-1.5 rounded-xl text-xs font-extrabold transition-colors ${
+          val ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-600'
+        }`;
+      };
+      setToggle('toggleSoundSetting', state.settings.sound);
+      setToggle('toggleVibrateSetting', state.settings.vibrate);
+      setToggle('toggleConfettiSetting', state.settings.confetti);
+      setToggle('toggleHighlightSetting', state.settings.highlightLast);
+
+      document.querySelectorAll('.bot-speed-btn').forEach(btn => {
+        const active = btn.getAttribute('data-bot-speed') === state.settings.botSpeed;
+        btn.className = `bot-speed-btn px-2 py-1 rounded-md transition-colors ${
+          active ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-300/60'
+        }`;
+      });
+    }
+
+    function setAuthTab(tab) {
+      const isLogin = tab === 'login';
+      document.getElementById('tabLogin').className = isLogin
+        ? 'py-2 rounded-lg text-xs sm:text-sm font-bold bg-white text-indigo-700 shadow-sm transition-all'
+        : 'py-2 rounded-lg text-xs sm:text-sm font-bold text-slate-600 hover:text-slate-900 transition-all';
+      document.getElementById('tabSignup').className = !isLogin
+        ? 'py-2 rounded-lg text-xs sm:text-sm font-bold bg-white text-indigo-700 shadow-sm transition-all'
+        : 'py-2 rounded-lg text-xs sm:text-sm font-bold text-slate-600 hover:text-slate-900 transition-all';
+      document.getElementById('loginForm').classList.toggle('hidden', !isLogin);
+      document.getElementById('signupForm').classList.toggle('hidden', isLogin);
+      document.getElementById('codeRevealBox').classList.add('hidden');
+      document.getElementById('authError').classList.add('hidden');
+    }
+
+    function showAuthError(msg) {
+      const el = document.getElementById('authError');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    // ==================== FRIENDS DATA & RENDER ====================
+    const FRIENDS_STORAGE_KEY = 'bingo_friends_v2';
+
+    function loadFriends() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(FRIENDS_STORAGE_KEY) || '[]');
+        state.friends = Array.isArray(saved) ? saved : [];
+      } catch (e) {
+        state.friends = [];
+      }
+    }
+
+    function saveFriends() {
+      try {
+        localStorage.setItem(FRIENDS_STORAGE_KEY, JSON.stringify(state.friends));
+      } catch (e) {}
+    }
+
+    function formatLastSeen(mins) {
+      if (mins < 1) return 'Just now';
+      if (mins < 60) return `${mins} min${mins === 1 ? '' : 's'} ago`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return `${hrs} hour${hrs === 1 ? '' : 's'} ago`;
+      const days = Math.floor(hrs / 24);
+      return `${days} day${days === 1 ? '' : 's'} ago`;
+    }
+
+    function renderFriendsPage() {
+      const query = (document.getElementById('friendSearchInput').value || '').trim().toLowerCase();
+      const sorted = [...state.friends].sort((a, b) => {
+        if (a.online !== b.online) return a.online ? -1 : 1;
+        return a.lastSeenMins - b.lastSeenMins;
+      });
+      const filtered = sorted.filter(f =>
+        !query || f.name.toLowerCase().includes(query) || f.code.toLowerCase().includes(query)
+      );
+
+      const activeCount = state.friends.filter(f => f.online).length;
+      document.getElementById('friendsSubCount').textContent = `${activeCount} Active • ${state.friends.length} Total`;
+
+      const listEl = document.getElementById('friendsList');
+      listEl.innerHTML = '';
+
+      if (state.friends.length === 0) {
+        listEl.innerHTML = `
+          <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
+            <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 mx-auto flex items-center justify-center">
+              <i data-lucide="users" class="w-6 h-6"></i>
+            </div>
+            <div class="font-bold text-slate-800 text-sm">No Friends Yet</div>
+            <p class="text-xs text-slate-500 max-w-xs mx-auto">Tap <strong>Add Friend</strong> above and enter their Username &amp; Player Code to send a game request.</p>
+          </div>`;
+        if (window.lucide) lucide.createIcons();
+        return;
+      }
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '<div class="bg-white rounded-2xl border border-slate-200 p-6 text-center text-sm text-slate-500">No friends matched your search.</div>';
+        return;
+      }
+
+      filtered.forEach(friend => {
+        const reqStatus = friend.requestStatus || 'none'; // 'none' | 'pending' | 'accepted'
+        const isSelected = state.selectedFriend && state.selectedFriend.code === friend.code;
+        const row = document.createElement('div');
+        row.className = `bg-white rounded-2xl border-2 p-3.5 shadow-sm flex items-center justify-between gap-3 transition-all ${
+          isSelected ? 'border-indigo-500 ring-2 ring-indigo-100' : 'border-slate-200/90'
+        }`;
+
+        const statusHtml = friend.online
+          ? `<div class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 mt-0.5">
+               <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+               <span>Active</span>
+             </div>`
+          : `<div class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 mt-0.5">
+               <span class="w-2 h-2 rounded-full bg-slate-300"></span>
+               <span>${formatLastSeen(friend.lastSeenMins || 0)}</span>
+             </div>`;
+
+        let actionHtml = '';
+        if (reqStatus === 'accepted') {
+          actionHtml = `<button type="button" class="play-friend-btn px-4 py-2 rounded-xl text-xs font-extrabold shrink-0 transition-colors ${
+            isSelected
+              ? 'bg-indigo-600 text-white'
+              : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
+          }">${isSelected ? 'Selected ✓' : 'Play'}</button>`;
+        } else if (reqStatus === 'pending') {
+          actionHtml = `
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 text-[11px] font-bold">Requested</span>
+              <button type="button" class="accept-sim-btn px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 text-[11px] font-bold" title="Accept Request">Accept</button>
+            </div>`;
+        } else {
+          actionHtml = `<button type="button" class="request-friend-btn px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-bold shrink-0 transition-colors">Request</button>`;
+        }
+
+        row.innerHTML = `
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="relative w-11 h-11 rounded-2xl bg-gradient-to-br ${friend.online ? 'from-emerald-500 to-teal-600' : 'from-slate-400 to-slate-500'} text-white font-black text-lg flex items-center justify-center shrink-0">
+              ${friend.name.charAt(0).toUpperCase()}
+              ${friend.online ? '<span class="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-500 border-2 border-white"></span>' : ''}
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="font-extrabold text-slate-900 text-sm sm:text-base truncate">${friend.name}</span>
+                <span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold tracking-wider">${friend.code}</span>
+              </div>
+              ${statusHtml}
+            </div>
+          </div>
+          ${actionHtml}
+        `;
+
+        const reqBtn = row.querySelector('.request-friend-btn');
+        if (reqBtn) {
+          reqBtn.addEventListener('click', () => {
+            playTapSound();
+            friend.requestStatus = 'pending';
+            saveFriends();
+            renderFriendsPage();
+            showToast(`Request sent to ${friend.name}`);
+          });
+        }
+
+        const accBtn = row.querySelector('.accept-sim-btn');
+        if (accBtn) {
+          accBtn.addEventListener('click', () => {
+            playTapSound();
+            friend.requestStatus = 'accepted';
+            saveFriends();
+            renderFriendsPage();
+            showToast(`${friend.name} accepted! Tap Play`);
+          });
+        }
+
+        const playBtn = row.querySelector('.play-friend-btn');
+        if (playBtn) {
+          playBtn.addEventListener('click', () => {
+            playTapSound();
+            state.selectedFriend = friend;
+            showToast(`Ready to play with ${friend.name}`);
+            closeFriendsModal();
+          });
+        }
+
+        listEl.appendChild(row);
+      });
+    }
+
+    // ==================== NAVIGATION ====================
+    function showScreen(screenName) {
+      if (state.botTimer) {
+        clearTimeout(state.botTimer);
+        state.botTimer = null;
+      }
+      state.screen = screenName;
+      document.getElementById('screenAuth').classList.toggle('hidden', screenName !== 'auth');
+      document.getElementById('screenHome').classList.toggle('hidden', screenName !== 'home');
+      document.getElementById('screenFriends').classList.add('hidden');
+      document.getElementById('screenSetup').classList.toggle('hidden', screenName !== 'setup');
+      document.getElementById('screenPlay').classList.toggle('hidden', screenName !== 'play');
+      document.getElementById('winModal').classList.add('hidden');
+
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // ==================== RENDER: HOME ====================
+    function renderHome() {
+      const grid = document.getElementById('levelCardsGrid');
+      grid.innerHTML = '';
+
+      LEVELS.forEach((lvl, idx) => {
+        const isSelected = idx === state.selectedLevelIdx;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `group text-left rounded-2xl p-4 border-2 transition-all duration-150 focus:outline-none ${
+          isSelected
+            ? 'bg-white border-indigo-600 shadow-md shadow-indigo-500/15 ring-2 ring-indigo-100'
+            : 'bg-white border-slate-200/90 hover:border-indigo-300 hover:shadow-sm'
+        }`;
+
+        const tileDim = lvl.size >= 9 ? 'w-5 h-5 text-[10px]' : 'w-5 h-5 sm:w-6 sm:h-6 text-[10px] sm:text-xs';
+        const lettersHtml = lvl.word.split('').map(ch =>
+          `<span class="inline-flex items-center justify-center ${tileDim} rounded-md font-extrabold ${
+            isSelected ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700 group-hover:bg-indigo-50 group-hover:text-indigo-700'
+          }">${ch}</span>`
+        ).join('');
+
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-2 mb-2.5">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-md text-xs font-black ${lvl.badge}">${lvl.size}×${lvl.size}</span>
+                <span class="text-xs font-medium text-slate-400">${lvl.tagline}</span>
+              </div>
+              <div class="font-black text-lg text-slate-900 tracking-tight mt-1">${lvl.word}</div>
+            </div>
+            <div class="w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
+              isSelected ? 'bg-indigo-600 text-white' : 'border-2 border-slate-200'
+            }">
+              ${isSelected ? '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg>' : ''}
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-1">${lettersHtml}</div>
+        `;
+
+        card.addEventListener('click', () => {
+          playTapSound();
+          state.selectedLevelIdx = idx;
+          renderHome();
+        });
+        card.addEventListener('dblclick', () => {
+          state.selectedLevelIdx = idx;
+          openSetup();
+        });
+        grid.appendChild(card);
+      });
+
+      if (state.mode === 'friend') {
+        const totalFriends = state.friends.length;
+        const activeCount = state.friends.filter(f => f.online).length;
+        const subText = state.selectedFriend
+          ? `Playing with ${state.selectedFriend.name} (${state.selectedFriend.code})`
+          : (totalFriends > 0 ? 'Tap to send a request or see status' : 'No friends added yet • Tap to add');
+        const friendsCard = document.createElement('button');
+        friendsCard.id = 'btnOpenFriends';
+        friendsCard.type = 'button';
+        friendsCard.className = 'group text-left rounded-2xl p-4 border-2 transition-all duration-150 focus:outline-none bg-white border-indigo-200 hover:border-indigo-400 hover:bg-indigo-50/40 hover:shadow-sm flex flex-col justify-between';
+        friendsCard.innerHTML = `
+          <div class="flex items-start justify-between gap-2 mb-2.5 w-full">
+            <div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="px-2 py-0.5 rounded-md text-xs font-black bg-indigo-100 text-indigo-700">${totalFriends} Friends</span>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                  <span>${activeCount} Active</span>
+                </span>
+              </div>
+              <div class="font-black text-lg text-slate-900 tracking-tight mt-1">Friends</div>
+            </div>
+            <div class="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </div>
+          </div>
+          <div class="text-xs font-medium text-slate-500 truncate w-full">${subText}</div>
+        `;
+        friendsCard.addEventListener('click', () => {
+          playTapSound();
+          openFriendsModal();
+        });
+        grid.appendChild(friendsCard);
+      }
+
+      const sel = currentLevel();
+      document.getElementById('selectedHint').textContent = `Selected: ${sel.size}×${sel.size} ${sel.word}`;
+
+      // Mode buttons
+      const aiBtn = document.getElementById('modeAiBtn');
+      const frBtn = document.getElementById('modeFriendBtn');
+      const desc = document.getElementById('modeDescription');
+      if (state.mode === 'ai') {
+        aiBtn.className = 'flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-sm transition-all';
+        frBtn.className = 'flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold text-white/90 hover:bg-white/10 transition-all';
+        desc.innerHTML = '<strong>vs Computer Bot:</strong> Take turns calling numbers against a smart bot with its own hidden randomized matrix.';
+      } else {
+        frBtn.className = 'flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold bg-white text-indigo-700 shadow-sm transition-all';
+        aiBtn.className = 'flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold text-white/90 hover:bg-white/10 transition-all';
+        desc.innerHTML = '<strong>Friend / Caller Mode:</strong> Play with friends on paper or phones—tap any called number to cross it off and track your word.';
+      }
+    }
+
+    // ==================== RENDER: SETUP ====================
+    function openSetup() {
+      const lvl = currentLevel();
+      state.manualMode = false;
+      state.setupBoard = shuffledNumbers(lvl.size);
+      renderSetup();
+      showScreen('setup');
+    }
+
+    function getNextMissingManualNumber() {
+      const max = currentLevel().size ** 2;
+      const used = new Set(state.setupBoard.filter(v => v !== null));
+      for (let n = 1; n <= max; n++) {
+        if (!used.has(n)) return n;
+      }
+      return null;
+    }
+
+    function renderSetup() {
+      const lvl = currentLevel();
+      const total = lvl.size * lvl.size;
+      const filledCount = state.setupBoard.filter(v => v !== null).length;
+
+      document.getElementById('setupSizeBadge').textContent = `${lvl.size}×${lvl.size}`;
+      document.getElementById('setupTitle').textContent = 'Matrix Setup';
+      document.getElementById('setupSubtitle').textContent = `Arrange numbers 1–${total} randomly, or tap Manual Fill to place them box by box.`;
+
+      // Manual banner
+      const manualBanner = document.getElementById('manualBanner');
+      const btnFillRemaining = document.getElementById('btnFillRemaining');
+      if (state.manualMode && filledCount < total) {
+        manualBanner.classList.remove('hidden');
+        btnFillRemaining.classList.remove('hidden');
+        document.getElementById('nextManualNum').textContent = getNextMissingManualNumber();
+        document.getElementById('manualProgress').textContent = `${filledCount} / ${total}`;
+      } else {
+        manualBanner.classList.add('hidden');
+        btnFillRemaining.classList.add('hidden');
+      }
+
+      // Start button enablement
+      document.getElementById('btnSetupNext').disabled = filledCount < total;
+
+      // Render Grid
+      const grid = document.getElementById('setupGrid');
+      grid.className = `matrix-grid size-${lvl.size}`;
+      applyGridSizing(grid, lvl.size);
+      grid.innerHTML = '';
+
+      const fontCls = cellFontClass(lvl.size);
+      state.setupBoard.forEach((val, idx) => {
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        const isFilled = val !== null;
+        cell.className = `matrix-cell border-2 ${fontCls} ${
+          isFilled
+            ? 'bg-white border-slate-200/90 text-slate-800 shadow-sm hover:border-indigo-400 hover:bg-indigo-50'
+            : 'bg-amber-50/60 border-dashed border-amber-300 text-amber-400 hover:bg-amber-50 hover:border-amber-500'
+        }`;
+        cell.textContent = isFilled ? val : '+';
+
+        cell.addEventListener('click', () => {
+          playTapSound();
+          if (!state.manualMode) {
+            // In auto-filled mode, clicking two cells or clicking triggers quick tip; let's allow removing to enter manual edit!
+            state.manualMode = true;
+            state.setupBoard[idx] = null;
+          } else {
+            if (state.setupBoard[idx] === null) {
+              const nextNum = getNextMissingManualNumber();
+              if (nextNum !== null) state.setupBoard[idx] = nextNum;
+            } else {
+              state.setupBoard[idx] = null;
+            }
+          }
+          renderSetup();
+        });
+        grid.appendChild(cell);
+      });
+    }
+
+    // ==================== RENDER: PLAY ====================
+    function startGame() {
+      const lvl = currentLevel();
+      state.playerBoard = [...state.setupBoard];
+      state.botBoard = shuffledNumbers(lvl.size, state.playerBoard);
+      state.calledNumbers = [];
+      state.calledSet = new Set();
+      state.lastCalled = null;
+      state.turn = 'player';
+      state.gameOver = false;
+      state.winner = null;
+      state.prevPlayerLines = 0;
+      state.prevBotLines = 0;
+      state.playerReadyToStop = false;
+      state.pointsScoredThisMatch = false;
+
+      renderPlay();
+      showScreen('play');
+    }
+
+    function handleCallNumber(num, caller) {
+      if (state.gameOver || state.calledSet.has(num)) return;
+
+      state.calledSet.add(num);
+      state.calledNumbers.push({ num, caller });
+      state.lastCalled = num;
+
+      const lvl = currentLevel();
+      const playerEval = evaluateBoard(state.playerBoard, lvl.size, state.calledSet);
+      const botEval = state.mode === 'ai'
+        ? evaluateBoard(state.botBoard, lvl.size, state.calledSet)
+        : { lineCount: 0, cappedLetters: 0, completedCellIndices: new Set() };
+
+      // Check new lines for sound/toast feedback
+      if (playerEval.cappedLetters > state.prevPlayerLines) {
+        const struckLetter = lvl.word[playerEval.cappedLetters - 1];
+        playLineSound();
+        showToast(`Line complete! Struck "${struckLetter}" (${playerEval.cappedLetters}/${lvl.size})`);
+      } else {
+        playTapSound();
+      }
+      state.prevPlayerLines = playerEval.cappedLetters;
+      state.prevBotLines = botEval.cappedLetters;
+
+      // Check Win Condition: Player must press <WORD> STOP once all letters are complete!
+      const playerWon = playerEval.lineCount >= lvl.size;
+      const botWon = state.mode === 'ai' && botEval.lineCount >= lvl.size;
+
+      if (playerWon) {
+        state.playerReadyToStop = true;
+        showToast(`${lvl.word} complete! Tap ${lvl.word} STOP to win!`);
+        renderPlay();
+        return;
+      }
+
+      if (botWon) {
+        state.gameOver = true;
+        state.winner = 'bot';
+        renderPlay();
+        setTimeout(() => openWinModal(), 360);
+        return;
+      }
+
+      // Switch turn in AI mode
+      if (state.mode === 'ai') {
+        if (caller === 'player') {
+          state.turn = 'bot';
+          renderPlay();
+          const botDelay = state.settings.botSpeed === 'fast' ? 280 : (state.settings.botSpeed === 'slow' ? 1100 : 620);
+          state.botTimer = setTimeout(() => {
+            if (state.gameOver || state.screen !== 'play') return;
+            const botPick = pickSmartBotNumber();
+            if (botPick !== undefined) {
+              handleCallNumber(botPick, 'bot');
+            }
+          }, botDelay);
+        } else {
+          state.turn = 'player';
+          renderPlay();
+        }
+      } else {
+        renderPlay();
+      }
+    }
+
+    function renderPlay() {
+      const lvl = currentLevel();
+      const playerEval = evaluateBoard(state.playerBoard, lvl.size, state.calledSet);
+      const botEval = state.mode === 'ai'
+        ? evaluateBoard(state.botBoard, lvl.size, state.calledSet)
+        : { lineCount: 0, cappedLetters: 0, completedCellIndices: new Set() };
+
+      // Header Badges
+      document.getElementById('playSizeBadge').textContent = `${lvl.size}×${lvl.size} ${lvl.word}`;
+      document.getElementById('playModeBadge').textContent = state.mode === 'ai' ? 'vs Computer Bot' : 'Friend / Caller Mode';
+
+      // Turn Pill
+      const turnPill = document.getElementById('turnStatusPill');
+      const turnText = document.getElementById('turnStatusText');
+      if (state.gameOver) {
+        turnPill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200';
+        turnText.textContent = state.winner === 'player' ? `${lvl.word}! You Won!` : (state.winner === 'tie' ? 'Tie Game!' : `Bot Completed ${lvl.word}`);
+      } else if (state.playerReadyToStop) {
+        turnPill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300';
+        turnText.textContent = `Tap ${lvl.word} STOP below!`;
+      } else if (state.mode === 'ai' && state.turn === 'bot') {
+        turnPill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200';
+        turnText.textContent = 'Bot is thinking...';
+      } else if (state.mode === 'ai') {
+        turnPill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        turnText.textContent = state.lastCalled ? `Bot called ${state.lastCalled} — Your Turn` : 'Your Turn — Tap any number';
+      } else {
+        turnPill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200';
+        turnText.textContent = state.lastCalled ? `Last: ${state.lastCalled} — Tap next` : 'Tap any called number';
+      }
+
+      // Dynamic <WORD> STOP button (enabled ONLY when all letters of that word are complete)
+      const btnStop = document.getElementById('btnWordStop');
+      const btnStopText = document.getElementById('btnWordStopText');
+      btnStopText.textContent = `${lvl.word} STOP`;
+      const canStop = state.playerReadyToStop && !state.gameOver;
+      btnStop.disabled = !canStop;
+      btnStop.classList.toggle('animate-pulse', canStop);
+
+      // Player Word Tiles
+      document.getElementById('playerLinesCount').textContent = `${playerEval.cappedLetters} / ${lvl.size} letters`;
+      const tileSizeCls = lvl.size >= 9 ? 'w-7 h-7 sm:w-9 sm:h-9 text-xs sm:text-base' : 'w-8 h-8 sm:w-10 sm:h-10 text-sm sm:text-lg';
+      document.getElementById('playerWordTiles').innerHTML = lvl.word.split('').map((ch, idx) => {
+        const struck = idx < playerEval.cappedLetters;
+        return `<span class="letter-tile ${tileSizeCls} rounded-xl border-2 font-black flex items-center justify-center ${
+          struck ? 'struck' : 'bg-slate-50 border-slate-200 text-slate-700'
+        }">${ch}</span>`;
+      }).join('');
+
+      // Bot Progress Row
+      const botRow = document.getElementById('botProgressRow');
+      if (state.mode === 'ai') {
+        botRow.classList.remove('hidden');
+        document.getElementById('botLinesCount').textContent = `${botEval.cappedLetters} / ${lvl.size} letters`;
+        document.getElementById('botWordTiles').innerHTML = lvl.word.split('').map((ch, idx) => {
+          const struck = idx < botEval.cappedLetters;
+          return `<span class="letter-tile-bot relative w-6 h-6 sm:w-7 sm:h-7 rounded-lg border text-[11px] sm:text-xs font-extrabold flex items-center justify-center ${
+            struck ? 'struck' : 'bg-slate-50 border-slate-200 text-slate-400'
+          }">${ch}</span>`;
+        }).join('');
+      } else {
+        botRow.classList.add('hidden');
+      }
+
+      // Play Grid
+      const grid = document.getElementById('playGrid');
+      grid.className = `matrix-grid size-${lvl.size}`;
+      applyGridSizing(grid, lvl.size);
+      grid.innerHTML = '';
+
+      const fontCls = cellFontClass(lvl.size);
+      const canClick = !state.gameOver && !state.playerReadyToStop && (state.mode === 'friend' || state.turn === 'player');
+
+      state.playerBoard.forEach((num, idx) => {
+        const isCrossed = state.calledSet.has(num);
+        const inCompleteLine = playerEval.completedCellIndices.has(idx);
+        const isLast = state.settings.highlightLast && num === state.lastCalled;
+
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.disabled = isCrossed || !canClick;
+
+        let stateCls = 'bg-white border-slate-200/90 text-slate-800 shadow-sm hover:border-indigo-400 hover:bg-indigo-50 cursor-pointer';
+        if (inCompleteLine) {
+          stateCls = 'cell-crossed cell-line-complete cursor-default';
+        } else if (isCrossed) {
+          stateCls = 'cell-crossed cursor-default';
+        } else if (!canClick) {
+          stateCls = 'bg-slate-50 border-slate-200 text-slate-500 cursor-not-allowed';
+        }
+
+        cell.className = `matrix-cell border-2 ${fontCls} ${stateCls} ${isLast ? 'cell-last-called' : ''}`;
+        cell.textContent = num;
+
+        if (!isCrossed && canClick) {
+          cell.addEventListener('click', () => handleCallNumber(num, 'player'));
+        }
+        grid.appendChild(cell);
+      });
+
+      // Called History Strip
+      document.getElementById('calledCount').textContent = state.calledNumbers.length;
+      const historyEl = document.getElementById('calledHistory');
+      if (state.calledNumbers.length === 0) {
+        historyEl.innerHTML = '<span class="text-xs sm:text-sm text-slate-400 italic">No numbers called yet — tap any box to start!</span>';
+      } else {
+        historyEl.innerHTML = [...state.calledNumbers].reverse().map((entry, idx) => {
+          const isNewest = idx === 0;
+          const badgeCls = entry.caller === 'bot'
+            ? (isNewest ? 'bg-rose-600 text-white shadow-sm' : 'bg-rose-50 text-rose-700 border border-rose-200')
+            : (isNewest ? 'bg-indigo-600 text-white shadow-sm' : 'bg-slate-100 text-slate-700');
+          return `<span class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-sm sm:text-base font-extrabold shrink-0 ${badgeCls}">
+            ${entry.caller === 'bot' ? '<span class="text-xs font-bold opacity-85">Bot:</span>' : ''} ${entry.num}
+          </span>`;
+        }).join('');
+      }
+
+      // Friend mode utilities & Quick Messages bar
+      const btnUndo = document.getElementById('btnUndoCall');
+      const btnAuto = document.getElementById('btnAutoCall');
+      const quickBar = document.getElementById('quickReactionsBar');
+      if (state.mode === 'friend') {
+        btnUndo.classList.toggle('hidden', state.calledNumbers.length === 0 || state.gameOver);
+        btnAuto.classList.toggle('hidden', state.gameOver);
+        quickBar.classList.remove('hidden');
+      } else {
+        btnUndo.classList.add('hidden');
+        btnAuto.classList.add('hidden');
+        quickBar.classList.add('hidden');
+      }
+
+    }
+
+    // ==================== VICTORY MODAL ====================
+    function openWinModal() {
+      const lvl = currentLevel();
+      const modal = document.getElementById('winModal');
+      const iconWrap = document.getElementById('winIconWrap');
+      const title = document.getElementById('winTitle');
+      const subtitle = document.getElementById('winSubtitle');
+
+      const isPlayerWin = state.winner === 'player' || state.winner === 'tie';
+      playWinSound(isPlayerWin);
+
+      // Apply Point Rules once per match
+      const deltaEl = document.getElementById('winPointsDelta');
+      if (!state.pointsScoredThisMatch) {
+        state.pointsScoredThisMatch = true;
+        const wasPro = state.points >= 50;
+        let delta = 0;
+        if (state.winner === 'player') {
+          delta = 1;
+        } else if (state.winner === 'bot' && wasPro) {
+          delta = -0.5;
+        }
+        saveCurrentPoints(state.points + delta);
+        saveUserStats(state.wins + (state.winner === 'player' ? 1 : 0), state.played + 1);
+
+        if (delta > 0) {
+          deltaEl.className = 'rounded-xl px-4 py-2 text-center text-xs sm:text-sm font-extrabold bg-emerald-50 border border-emerald-200 text-emerald-800';
+          deltaEl.textContent = `+1 Point! Total: ${formatPts(state.points)} pts`;
+        } else if (delta < 0) {
+          deltaEl.className = 'rounded-xl px-4 py-2 text-center text-xs sm:text-sm font-extrabold bg-rose-50 border border-rose-200 text-rose-800';
+          deltaEl.textContent = `−0.5 Point (50+ rule) • Total: ${formatPts(state.points)} pts`;
+        } else {
+          deltaEl.className = 'rounded-xl px-4 py-2 text-center text-xs sm:text-sm font-extrabold bg-amber-50 border border-amber-200 text-amber-800';
+          deltaEl.textContent = state.winner === 'tie'
+            ? `Tie Match (0 pts) • Total: ${formatPts(state.points)} pts`
+            : `Safe Zone (Below 50 pts: 0 lost) • Total: ${formatPts(state.points)} pts`;
+        }
+      }
+
+      if (state.winner === 'player') {
+        iconWrap.className = 'w-16 h-16 rounded-2xl mx-auto flex items-center justify-center bg-emerald-100 text-emerald-600';
+        title.textContent = `${lvl.word}! You Win!`;
+        subtitle.textContent = `You struck all ${lvl.size} letters in ${state.calledNumbers.length} calls.`;
+        if (state.settings.confetti && typeof confetti === 'function') {
+          confetti({ particleCount: 95, spread: 70, origin: { y: 0.55 } });
+        }
+      } else if (state.winner === 'tie') {
+        iconWrap.className = 'w-16 h-16 rounded-2xl mx-auto flex items-center justify-center bg-amber-100 text-amber-600';
+        title.textContent = `Double ${lvl.word}! It's a Tie!`;
+        subtitle.textContent = `Both you and the Bot finished ${lvl.word} on call #${state.calledNumbers.length}.`;
+        if (state.settings.confetti && typeof confetti === 'function') {
+          confetti({ particleCount: 70, spread: 65, origin: { y: 0.55 } });
+        }
+      } else {
+        iconWrap.className = 'w-16 h-16 rounded-2xl mx-auto flex items-center justify-center bg-rose-100 text-rose-600';
+        title.textContent = `Bot Completed ${lvl.word}!`;
+        subtitle.textContent = `The Bot finished ${lvl.size} lines in ${state.calledNumbers.length} calls. Try again!`;
+      }
+
+      document.getElementById('winWordTiles').innerHTML = lvl.word.split('').map(ch =>
+        `<span class="letter-tile struck w-8 h-8 rounded-xl border-2 font-black text-sm flex items-center justify-center">${ch}</span>`
+      ).join('');
+
+      // Bot reveal section
+      const botRevealWrap = document.getElementById('botRevealContainer');
+      document.getElementById('botMatrixModal').classList.add('hidden');
+
+      if (state.mode === 'ai') {
+        botRevealWrap.classList.remove('hidden');
+      } else {
+        botRevealWrap.classList.add('hidden');
+      }
+
+      const nextIdx = (state.selectedLevelIdx + 1) % LEVELS.length;
+      const nextLvl = LEVELS[nextIdx];
+      document.getElementById('btnWinNextLevel').textContent = `Next: ${nextLvl.word} →`;
+
+      modal.classList.remove('hidden');
+    }
+
+    // ==================== EVENT WIRING ====================
+    document.getElementById('btnLogoHome').addEventListener('click', () => {
+      playTapSound();
+      if (state.screen === 'auth') return;
+      renderHome();
+      showScreen('home');
+    });
+
+    document.getElementById('modeAiBtn').addEventListener('click', () => {
+      playTapSound();
+      state.mode = 'ai';
+      renderHome();
+    });
+
+    document.getElementById('modeFriendBtn').addEventListener('click', () => {
+      playTapSound();
+      state.mode = 'friend';
+      renderHome();
+    });
+
+    document.getElementById('btnHomeNext').addEventListener('click', () => {
+      playTapSound();
+      openSetup();
+    });
+
+    document.getElementById('btnShuffle').addEventListener('click', () => {
+      playTapSound();
+      state.manualMode = false;
+      state.setupBoard = shuffledNumbers(currentLevel().size, state.setupBoard);
+      renderSetup();
+    });
+
+    document.getElementById('btnClearBoard').addEventListener('click', () => {
+      playTapSound();
+      const total = currentLevel().size ** 2;
+      state.manualMode = true;
+      state.setupBoard = Array(total).fill(null);
+      renderSetup();
+    });
+
+    document.getElementById('btnFillRemaining').addEventListener('click', () => {
+      playTapSound();
+      const total = currentLevel().size ** 2;
+      const used = new Set(state.setupBoard.filter(v => v !== null));
+      const remaining = [];
+      for (let n = 1; n <= total; n++) {
+        if (!used.has(n)) remaining.push(n);
+      }
+      for (let i = remaining.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [remaining[i], remaining[j]] = [remaining[j], remaining[i]];
+      }
+      let rIdx = 0;
+      state.setupBoard = state.setupBoard.map(v => v === null ? remaining[rIdx++] : v);
+      state.manualMode = false;
+      renderSetup();
+    });
+
+    document.getElementById('btnSetupBack').addEventListener('click', () => {
+      playTapSound();
+      renderHome();
+      showScreen('home');
+    });
+
+    document.getElementById('btnSetupNext').addEventListener('click', () => {
+      playTapSound();
+      startGame();
+    });
+
+    document.getElementById('btnUndoCall').addEventListener('click', () => {
+      if (state.mode !== 'friend' || state.calledNumbers.length === 0 || state.gameOver) return;
+      playTapSound();
+      const removed = state.calledNumbers.pop();
+      state.calledSet.delete(removed.num);
+      state.lastCalled = state.calledNumbers.length ? state.calledNumbers[state.calledNumbers.length - 1].num : null;
+      const ev = evaluateBoard(state.playerBoard, currentLevel().size, state.calledSet);
+      state.prevPlayerLines = ev.cappedLetters;
+      state.playerReadyToStop = ev.lineCount >= currentLevel().size;
+      renderPlay();
+    });
+
+    document.getElementById('btnWordStop').addEventListener('click', () => {
+      if (!state.playerReadyToStop || state.gameOver) return;
+      const lvl = currentLevel();
+      const botWon = state.mode === 'ai' && evaluateBoard(state.botBoard, lvl.size, state.calledSet).lineCount >= lvl.size;
+      state.gameOver = true;
+      state.winner = botWon ? 'tie' : 'player';
+      renderPlay();
+      openWinModal();
+    });
+
+    document.getElementById('btnAutoCall').addEventListener('click', () => {
+      if (state.mode !== 'friend' || state.gameOver) return;
+      const uncalled = state.playerBoard.filter(n => !state.calledSet.has(n));
+      if (uncalled.length === 0) return;
+      const pick = uncalled[Math.floor(Math.random() * uncalled.length)];
+      handleCallNumber(pick, 'player');
+    });
+
+    document.getElementById('btnPlayDrop').addEventListener('click', () => {
+      playTapSound();
+      if (state.gameOver || state.calledNumbers.length === 0) {
+        renderHome();
+        showScreen('home');
+      } else {
+        document.getElementById('dropModal').classList.remove('hidden');
+      }
+    });
+
+    document.getElementById('btnCancelDrop').addEventListener('click', () => {
+      playTapSound();
+      document.getElementById('dropModal').classList.add('hidden');
+    });
+
+    document.getElementById('btnConfirmDrop').addEventListener('click', () => {
+      playTapSound();
+      document.getElementById('dropModal').classList.add('hidden');
+      showToast('Round dropped');
+      renderHome();
+      showScreen('home');
+    });
+
+    document.getElementById('dropModal').addEventListener('click', (e) => {
+      if (e.target.id === 'dropModal') {
+        document.getElementById('dropModal').classList.add('hidden');
+      }
+    });
+
+
+
+    document.getElementById('btnWinPlayAgain').addEventListener('click', () => {
+      playTapSound();
+      openSetup();
+    });
+
+    document.getElementById('btnWinNextLevel').addEventListener('click', () => {
+      playTapSound();
+      state.selectedLevelIdx = (state.selectedLevelIdx + 1) % LEVELS.length;
+      openSetup();
+    });
+
+    document.getElementById('btnWinHome').addEventListener('click', () => {
+      playTapSound();
+      renderHome();
+      showScreen('home');
+    });
+
+    function renderBotRevealGrid() {
+      const lvl = currentLevel();
+      document.getElementById('botMatrixTitle').textContent = `Bot's Matrix (${lvl.size}×${lvl.size} ${lvl.word})`;
+      const botEval = evaluateBoard(state.botBoard, lvl.size, state.calledSet);
+      const grid = document.getElementById('botRevealGrid');
+      const gapPx = lvl.size >= 9 ? 3 : (lvl.size >= 7 ? 4 : 6);
+      grid.className = 'mx-auto';
+      grid.style.display = 'grid';
+      grid.style.gridTemplateColumns = `repeat(${lvl.size}, minmax(0, 1fr))`;
+      grid.style.gap = `${gapPx}px`;
+      grid.style.width = '100%';
+      grid.style.maxWidth = '460px';
+      grid.innerHTML = '';
+      const fontCls = cellFontClass(lvl.size);
+      state.botBoard.forEach((num, idx) => {
+        const cell = document.createElement('div');
+        const crossed = state.calledSet.has(num);
+        const complete = botEval.completedCellIndices.has(idx);
+        cell.className = `matrix-cell border-2 ${fontCls} ${
+          complete ? 'bg-rose-500 text-white border-rose-600' : (crossed ? 'bg-indigo-500 text-white border-indigo-600' : 'bg-slate-50 text-slate-700 border-slate-200')
+        }`;
+        cell.textContent = num;
+        grid.appendChild(cell);
+      });
+    }
+
+    document.getElementById('btnToggleBotBoard').addEventListener('click', () => {
+      playTapSound();
+      document.getElementById('botMatrixModal').classList.remove('hidden');
+      renderBotRevealGrid();
+    });
+
+    document.getElementById('btnCloseBotMatrix').addEventListener('click', () => {
+      playTapSound();
+      document.getElementById('botMatrixModal').classList.add('hidden');
+    });
+
+    document.getElementById('botMatrixModal').addEventListener('click', (e) => {
+      if (e.target.id === 'botMatrixModal') {
+        document.getElementById('botMatrixModal').classList.add('hidden');
+      }
+    });
+
+    // Points & Point Rules Modal
+    document.getElementById('btnPoints').addEventListener('click', () => {
+      playTapSound();
+      updatePointsUI();
+      document.getElementById('pointsModal').classList.remove('hidden');
+    });
+    document.getElementById('btnClosePoints').addEventListener('click', () => {
+      document.getElementById('pointsModal').classList.add('hidden');
+    });
+    document.getElementById('btnGotItPoints').addEventListener('click', () => {
+      document.getElementById('pointsModal').classList.add('hidden');
+    });
+    document.getElementById('pointsModal').addEventListener('click', (e) => {
+      if (e.target.id === 'pointsModal') {
+        document.getElementById('pointsModal').classList.add('hidden');
+      }
+    });
+
+    // Profile Modal
+    document.getElementById('btnProfile').addEventListener('click', () => {
+      playTapSound();
+      openProfileModal();
+    });
+    document.getElementById('btnCloseProfile').addEventListener('click', () => {
+      document.getElementById('profileModal').classList.add('hidden');
+    });
+    document.getElementById('profileModal').addEventListener('click', (e) => {
+      if (e.target.id === 'profileModal') {
+        document.getElementById('profileModal').classList.add('hidden');
+      }
+    });
+    document.getElementById('btnProfileCopyCode').addEventListener('click', () => {
+      if (!state.currentUser) return;
+      const code = state.currentUser.code;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(() => showToast(`Copied ${code}`)).catch(() => {});
+      } else {
+        showToast(`Code: ${code}`);
+      }
+    });
+    document.getElementById('btnProfileAuthAction').addEventListener('click', () => {
+      playTapSound();
+      document.getElementById('profileModal').classList.add('hidden');
+      state.currentUser = null;
+      saveSession(null);
+      updateHeaderUserBadge();
+      document.getElementById('loginPassword').value = '';
+      setAuthTab('login');
+      showScreen('auth');
+      showToast('Please log in or sign up');
+    });
+
+    // Settings Modal
+    document.getElementById('btnSettings').addEventListener('click', () => {
+      playTapSound();
+      updateSettingsUI();
+      document.getElementById('settingsModal').classList.remove('hidden');
+    });
+    document.getElementById('btnCloseSettings').addEventListener('click', () => {
+      document.getElementById('settingsModal').classList.add('hidden');
+    });
+    document.getElementById('settingsModal').addEventListener('click', (e) => {
+      if (e.target.id === 'settingsModal') {
+        document.getElementById('settingsModal').classList.add('hidden');
+      }
+    });
+    document.getElementById('toggleSoundSetting').addEventListener('click', () => {
+      state.settings.sound = !state.settings.sound;
+      saveSettings();
+      if (state.settings.sound) playTapSound();
+    });
+    document.getElementById('toggleVibrateSetting').addEventListener('click', () => {
+      state.settings.vibrate = !state.settings.vibrate;
+      saveSettings();
+      playTapSound();
+    });
+    document.getElementById('toggleConfettiSetting').addEventListener('click', () => {
+      state.settings.confetti = !state.settings.confetti;
+      saveSettings();
+      playTapSound();
+    });
+    document.getElementById('toggleHighlightSetting').addEventListener('click', () => {
+      state.settings.highlightLast = !state.settings.highlightLast;
+      saveSettings();
+      playTapSound();
+      if (state.screen === 'play') renderPlay();
+    });
+    document.querySelectorAll('.bot-speed-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.settings.botSpeed = btn.getAttribute('data-bot-speed');
+        saveSettings();
+        playTapSound();
+      });
+    });
+
+    // Rules Modal (opened from Settings)
+    document.getElementById('btnRules').addEventListener('click', () => {
+      playTapSound();
+      document.getElementById('settingsModal').classList.add('hidden');
+      document.getElementById('rulesModal').classList.remove('hidden');
+    });
+    document.getElementById('btnCloseRules').addEventListener('click', () => {
+      document.getElementById('rulesModal').classList.add('hidden');
+    });
+    document.getElementById('btnGotItRules').addEventListener('click', () => {
+      document.getElementById('rulesModal').classList.add('hidden');
+    });
+    document.getElementById('rulesModal').addEventListener('click', (e) => {
+      if (e.target.id === 'rulesModal') {
+        document.getElementById('rulesModal').classList.add('hidden');
+      }
+    });
+
+
+
+    // Auth Event Listeners
+    document.getElementById('tabLogin').addEventListener('click', () => {
+      playTapSound();
+      setAuthTab('login');
+    });
+
+    document.getElementById('tabSignup').addEventListener('click', () => {
+      playTapSound();
+      setAuthTab('signup');
+    });
+
+    document.getElementById('signupForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      playTapSound();
+      const username = document.getElementById('signupUsername').value.trim();
+      const password = document.getElementById('signupPassword').value;
+      if (username.length < 2) {
+        showAuthError('Username must be at least 2 characters.');
+        return;
+      }
+      if (password.length < 4) {
+        showAuthError('Password must be at least 4 characters.');
+        return;
+      }
+      const users = loadSavedUsers();
+      const code = generatePlayerCode(users);
+      const pwHash = await hashPassword(password);
+      users.push({ username, code, pwHash, points: 0, createdAt: Date.now() });
+      saveUsers(users);
+
+      state.currentUser = { username, code };
+      saveSession(state.currentUser);
+      updateHeaderUserBadge();
+      document.getElementById('signupUsername').value = '';
+      document.getElementById('signupPassword').value = '';
+
+      document.getElementById('authError').classList.add('hidden');
+      document.getElementById('signupForm').classList.add('hidden');
+      document.getElementById('generatedCodeDisplay').textContent = code;
+      document.getElementById('codeRevealBox').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    });
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      playTapSound();
+      const username = document.getElementById('loginUsername').value.trim().toLowerCase();
+      const code = document.getElementById('loginCode').value.trim().toUpperCase();
+      const password = document.getElementById('loginPassword').value;
+      const pwHash = await hashPassword(password);
+
+      const users = loadSavedUsers();
+      const match = users.find(u =>
+        u.username.toLowerCase() === username &&
+        u.code.toUpperCase() === code &&
+        u.pwHash === pwHash
+      );
+
+      if (!match) {
+        showAuthError('Invalid Username, Player Code, or Password. Please check and try again.');
+        return;
+      }
+
+      state.currentUser = { username: match.username, code: match.code };
+      saveSession(state.currentUser);
+      updateHeaderUserBadge();
+      showToast(`Welcome back, ${match.username}!`);
+      renderHome();
+      showScreen('home');
+    });
+
+    document.getElementById('btnCopyCode').addEventListener('click', () => {
+      const code = document.getElementById('generatedCodeDisplay').textContent;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(() => showToast(`Copied ${code}`)).catch(() => {
+          const ta = document.createElement('textarea');
+          ta.value = code;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          showToast(`Copied ${code}`);
+        });
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = code;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast(`Copied ${code}`);
+      }
+    });
+
+    document.getElementById('btnContinueAfterSignup').addEventListener('click', () => {
+      playTapSound();
+      renderHome();
+      showScreen('home');
+    });
+
+    document.getElementById('btnGuestPlay').addEventListener('click', () => {
+      playTapSound();
+      state.currentUser = null;
+      saveSession(null);
+      updateHeaderUserBadge();
+      renderHome();
+      showScreen('home');
+    });
+
+    // Friends Sub-Page Events
+
+    function openFriendsModal() {
+      renderFriendsPage();
+      document.getElementById('screenFriends').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeFriendsModal() {
+      document.getElementById('screenFriends').classList.add('hidden');
+      renderHome();
+    }
+
+    document.getElementById('btnFriendsClose').addEventListener('click', () => {
+      playTapSound();
+      closeFriendsModal();
+    });
+
+    document.getElementById('screenFriends').addEventListener('click', (e) => {
+      if (e.target.id === 'screenFriends') {
+        playTapSound();
+        closeFriendsModal();
+      }
+    });
+
+    document.getElementById('friendSearchInput').addEventListener('input', () => {
+      renderFriendsPage();
+    });
+
+    document.getElementById('btnToggleAddFriend').addEventListener('click', () => {
+      playTapSound();
+      document.getElementById('addFriendForm').classList.toggle('hidden');
+    });
+
+    document.getElementById('btnCancelAddFriend').addEventListener('click', () => {
+      document.getElementById('addFriendForm').classList.add('hidden');
+    });
+
+    document.getElementById('addFriendForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      playTapSound();
+      const name = document.getElementById('addFriendName').value.trim();
+      const code = document.getElementById('addFriendCode').value.trim().toUpperCase();
+      if (name.length < 2 || code.length < 3) return;
+      if (state.friends.some(f => f.code.toUpperCase() === code)) {
+        showToast('Friend with this code is already in your list');
+        return;
+      }
+      state.friends.unshift({ name, code, online: true, lastSeenMins: 0, requestStatus: 'none' });
+      saveFriends();
+      document.getElementById('addFriendName').value = '';
+      document.getElementById('addFriendCode').value = '';
+      document.getElementById('addFriendForm').classList.add('hidden');
+      renderFriendsPage();
+      showToast(`Added ${name} to Friends!`);
+    });
+
+    // Quick Messages / Emoji Reactions
+    let reactionClearTimer = null;
+    document.querySelectorAll('.quick-emoji-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        playTapSound();
+        const emoji = btn.getAttribute('data-emoji');
+        const sender = state.currentUser ? state.currentUser.username : 'You';
+        const statusEl = document.getElementById('quickReactionSent');
+        statusEl.textContent = `${sender}: ${emoji}`;
+        showToast(`${sender} sent ${emoji}`);
+        clearTimeout(reactionClearTimer);
+        reactionClearTimer = setTimeout(() => {
+          statusEl.textContent = '';
+        }, 2500);
+      });
+    });
+
+    // ==================== INIT ====================
+    window.addEventListener('DOMContentLoaded', () => {
+      loadFriends();
+      loadSettings();
+      updateSettingsUI();
+      state.currentUser = loadSession();
+      updateHeaderUserBadge();
+      renderHome();
+      if (state.currentUser) {
+        showScreen('home');
+      } else {
+        setAuthTab('login');
+        showScreen('auth');
+      }
+      if (window.lucide) lucide.createIcons();
+
+      const splash = document.getElementById('loadingSplash');
+      if (splash) {
+        setTimeout(() => {
+          splash.classList.add('opacity-0', 'pointer-events-none');
+          setTimeout(() => splash.classList.add('hidden'), 480);
+        }, 1050);
+      }
+    });
+  </script>
+</body>
+</html>
